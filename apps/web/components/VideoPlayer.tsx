@@ -23,6 +23,7 @@ export function VideoPlayer({
   watermarkText = "FILMDROP SECURE STREAM • ID #82914-USER",
   onProgressUpdate,
 }: VideoPlayerProps) {
+  const iframeRef = useRef<HTMLIFrameElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -34,6 +35,21 @@ export function VideoPlayer({
   React.useEffect(() => {
     if (!iframeUrl || !onProgressUpdate) return;
     const handleMessage = (event: MessageEvent) => {
+      // Validate sender window matches the player iframe to prevent cross-window spoofing
+      if (!iframeRef.current || event.source !== iframeRef.current.contentWindow) {
+        return;
+      }
+
+      // Validate origin matches expected iframe origin
+      try {
+        const expectedOrigin = new URL(iframeUrl).origin;
+        if (event.origin !== expectedOrigin && event.origin !== window.location.origin) {
+          return;
+        }
+      } catch {
+        return;
+      }
+
       try {
         const data = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
         if (data && (data.event === "timeupdate" || data.type === "timeupdate")) {
@@ -115,6 +131,7 @@ export function VideoPlayer({
 
       {iframeUrl ? (
         <iframe
+          ref={iframeRef}
           src={iframeUrl}
           className="h-full w-full border-0"
           allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture;"
