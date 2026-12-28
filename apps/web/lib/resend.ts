@@ -1,5 +1,5 @@
 import { Resend } from 'resend';
-import { formatCurrency } from './utils';
+import { formatCurrency, formatDateTime } from './utils';
 
 export const resend = process.env.RESEND_API_KEY
   ? new Resend(process.env.RESEND_API_KEY)
@@ -49,7 +49,7 @@ export async function sendPurchaseConfirmationEmail({
               <p style="margin: 4px 0;"><strong>Item:</strong> ${filmTitle}</p>
               <p style="margin: 4px 0;"><strong>Type:</strong> ${isRental ? '48-Hour Rental' : 'Lifetime Ownership'}</p>
               <p style="margin: 4px 0;"><strong>Amount:</strong> ${price}</p>
-              ${expiresAt ? `<p style="margin: 4px 0; color: #f59e0b;"><strong>Expires:</strong> ${new Date(expiresAt).toLocaleString('en-IN')}</p>` : ''}
+              ${expiresAt ? `<p style="margin: 4px 0; color: #f59e0b;"><strong>Expires:</strong> ${formatDateTime(expiresAt)}</p>` : ''}
             </div>
             <div style="text-align: center; margin: 32px 0;">
               <a href="${watchUrl}" style="background: #f59e0b; color: #08090e; padding: 14px 28px; font-weight: bold; text-decoration: none; border-radius: 6px; display: inline-block;">

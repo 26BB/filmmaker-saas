@@ -42,6 +42,20 @@ export function formatDate(date: string | Date | null | undefined): string {
   return `${day}/${month}/${year}`;
 }
 
+export function formatDateTime(date: string | Date | null | undefined): string {
+  if (!date) return '';
+  const d = new Date(date);
+  if (isNaN(d.getTime())) return '';
+  const dateStr = formatDate(d);
+  const timeStr = new Intl.DateTimeFormat('en-IN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+    timeZone: 'Asia/Kolkata',
+  }).format(d);
+  return `${dateStr}, ${timeStr} IST`;
+}
+
 export function slugify(text: string): string {
   return text
     .toString()

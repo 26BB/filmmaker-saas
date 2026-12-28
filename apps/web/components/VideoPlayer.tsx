@@ -31,6 +31,24 @@ export function VideoPlayer({
 
   const videoSource = streamPlaybackUrl || trailerUrl;
 
+  React.useEffect(() => {
+    if (!iframeUrl || !onProgressUpdate) return;
+    const handleMessage = (event: MessageEvent) => {
+      try {
+        const data = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
+        if (data && (data.event === "timeupdate" || data.type === "timeupdate")) {
+          const current = Number(data.currentTime) || 0;
+          const dur = Number(data.duration) || 1;
+          onProgressUpdate(current, (current / dur) * 100);
+        }
+      } catch {
+        // Ignore non-JSON or external window messages
+      }
+    };
+    window.addEventListener("message", handleMessage);
+    return () => window.removeEventListener("message", handleMessage);
+  }, [iframeUrl, onProgressUpdate]);
+
   const togglePlay = () => {
     if (!videoRef.current) return;
     if (isPlaying) {
