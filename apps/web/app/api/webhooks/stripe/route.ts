@@ -8,21 +8,23 @@ export async function POST(req: NextRequest) {
   const bodyText = await req.text();
   const signature = req.headers.get('stripe-signature');
 
+  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+  if (!webhookSecret) {
+    console.error('STRIPE_WEBHOOK_SECRET is not configured');
+    return NextResponse.json({ error: 'Stripe webhook secret not configured' }, { status: 500 });
+  }
+
   if (!signature) {
     return NextResponse.json({ error: 'Missing stripe signature' }, { status: 400 });
   }
 
   let event: Stripe.Event;
   try {
-    if (process.env.STRIPE_WEBHOOK_SECRET) {
-      event = stripe.webhooks.constructEvent(
-        bodyText,
-        signature,
-        process.env.STRIPE_WEBHOOK_SECRET
-      );
-    } else {
-      event = JSON.parse(bodyText);
-    }
+    event = stripe.webhooks.constructEvent(
+      bodyText,
+      signature,
+      webhookSecret
+    );
   } catch (err: any) {
     console.error('Stripe webhook signature verification failed:', err.message);
     return NextResponse.json({ error: `Webhook Error: ${err.message}` }, { status: 400 });
@@ -47,6 +49,18 @@ export async function POST(req: NextRequest) {
         const purchaseType = (metadata.purchaseType as 'buy' | 'rent') || 'buy';
         const rentDurationHours = parseInt(metadata.rentDurationHours || '48', 10);
         const amountCents = session.amount_total || 0;
+        const paymentIntentId = (session.payment_intent as string) || session.id;
+
+        // Idempotency check: verify if purchase is already recorded
+        const { data: existingPurchase } = await adminSupabase
+          .from('purchases')
+          .select('id')
+          .eq('stripe_payment_intent_id', paymentIntentId)
+          .maybeSingle();
+
+        if (existingPurchase) {
+          break;
+        }
 
         const { platformFeeCents, filmmakerAmountCents } = calculatePlatformFee(amountCents);
 
@@ -62,13 +76,14 @@ export async function POST(req: NextRequest) {
           amount_cents: amountCents,
           platform_fee_cents: platformFeeCents,
           filmmaker_amount_cents: filmmakerAmountCents,
-          stripe_payment_intent_id: (session.payment_intent as string) || session.id,
+          stripe_payment_intent_id: paymentIntentId,
           expires_at: expiresAt,
           payout_status: 'paid',
         });
 
         if (insertError) {
           console.error('Failed to insert purchase record:', insertError);
+          return NextResponse.json({ error: 'Failed to record purchase' }, { status: 500 });
         }
 
         // 2. Increment counters on film
@@ -99,6 +114,7 @@ export async function POST(req: NextRequest) {
               purchaseType,
               watchUrl,
               expiresAt,
+              currency: 'USD',
             });
           }
 
@@ -111,6 +127,7 @@ export async function POST(req: NextRequest) {
                 filmTitle: film.title,
                 filmmakerAmountCents,
                 purchaseType,
+                currency: 'USD',
               });
             }
           } catch (e) {

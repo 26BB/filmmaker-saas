@@ -10,7 +10,10 @@ export default function WatchRoomPage() {
   const slug = (params?.slug as string) || "neon-solitude";
 
   const [signedUrl, setSignedUrl] = useState<string>("");
+  const [iframeUrl, setIframeUrl] = useState<string>("");
+  const [filmId, setFilmId] = useState<string>("");
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     async function fetchSignedStream() {
@@ -21,8 +24,12 @@ export default function WatchRoomPage() {
           body: JSON.stringify({ filmSlug: slug }),
         });
         const data = await res.json();
-        if (data?.signedUrl) {
+        if (res.ok && data?.signedUrl) {
           setSignedUrl(data.signedUrl);
+          if (data.iframeUrl) setIframeUrl(data.iframeUrl);
+          if (data.filmId) setFilmId(data.filmId);
+        } else if (!res.ok) {
+          setError(data?.error || "Access not available. Active rental or purchase required.");
         }
       } catch (e) {
         console.warn("Using sample stream in watch room:", e);
@@ -34,14 +41,14 @@ export default function WatchRoomPage() {
   }, [slug]);
 
   const handleProgress = async (seconds: number, percent: number) => {
-    // Send progress ping
-    if (Math.round(seconds) % 15 === 0) {
+    // Send progress ping if valid filmId exists
+    if (filmId && Math.round(seconds) % 15 === 0) {
       try {
         await fetch("/api/analytics/watch-progress", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            filmId: "00000000-0000-0000-0000-000000000001",
+            filmId,
             watchDurationSeconds: Math.round(seconds),
             completed: percent >= 90,
           }),
@@ -66,14 +73,24 @@ export default function WatchRoomPage() {
           </div>
         </div>
 
-        {/* Cinematic Video Player */}
-        <VideoPlayer
-          title={slug === "neon-solitude" ? "Neon Solitude" : "Indie Feature Film"}
-          director="Kaelen Vance"
-          streamPlaybackUrl={signedUrl || undefined}
-          isWatermarked={true}
-          onProgressUpdate={handleProgress}
-        />
+        {error ? (
+          <div className="rounded-2xl border border-red-500/30 bg-red-950/40 p-8 text-center space-y-4">
+            <p className="text-lg font-bold text-red-400">{error}</p>
+            <Link href={`/film/${slug}`} className="inline-block px-4 py-2 bg-amber-500 hover:bg-amber-400 text-neutral-950 font-bold rounded-lg text-sm">
+              View Purchase Options
+            </Link>
+          </div>
+        ) : (
+          /* Cinematic Video Player */
+          <VideoPlayer
+            title={slug === "neon-solitude" ? "Neon Solitude" : "Indie Feature Film"}
+            director="Kaelen Vance"
+            streamPlaybackUrl={signedUrl || undefined}
+            iframeUrl={iframeUrl || undefined}
+            isWatermarked={true}
+            onProgressUpdate={handleProgress}
+          />
+        )}
 
         {/* Film Meta & Creator Notes */}
         <div className="mt-8 rounded-2xl border border-slate-800 bg-slate-900/60 p-6">

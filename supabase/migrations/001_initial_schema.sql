@@ -84,7 +84,8 @@ CREATE TABLE watch_sessions (
   purchase_id             UUID REFERENCES purchases(id) ON DELETE SET NULL,
   watch_duration_seconds  INT NOT NULL DEFAULT 0,
   completed               BOOLEAN NOT NULL DEFAULT FALSE,
-  started_at              TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  started_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE(viewer_id, film_id)
 );
 
 -- -----------------------------------------------------------------------------
@@ -95,7 +96,7 @@ CREATE INDEX idx_films_status ON films(status);
 CREATE INDEX idx_films_slug ON films(slug);
 CREATE INDEX idx_purchases_viewer_film ON purchases(viewer_id, film_id);
 CREATE INDEX idx_purchases_stripe_pi ON purchases(stripe_payment_intent_id);
-CREATE INDEX idx_watch_sessions_viewer_film ON watch_sessions(viewer_id, film_id);
+CREATE UNIQUE INDEX idx_watch_sessions_viewer_film ON watch_sessions(viewer_id, film_id);
 
 -- -----------------------------------------------------------------------------
 -- Row Level Security (RLS)
@@ -133,9 +134,8 @@ CREATE POLICY "filmmaker_sees_film_purchases" ON purchases
     film_id IN (SELECT id FROM films WHERE filmmaker_id = auth.uid())
   );
 
--- Purchases: Insert via service role / backend API
-CREATE POLICY "service_role_purchases_insert" ON purchases
-  FOR INSERT WITH CHECK (true);
+-- Purchases: Insert restricted to backend service role (which bypasses RLS)
+-- Omitting a public INSERT policy prevents client-side purchase forgery
 
 -- Watch Sessions: Viewers can create and manage their own sessions
 CREATE POLICY "viewer_watch_sessions" ON watch_sessions

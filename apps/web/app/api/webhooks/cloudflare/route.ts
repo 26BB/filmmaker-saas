@@ -3,6 +3,20 @@ import { createAdminClient } from '@/lib/supabase/server';
 
 export async function POST(req: NextRequest) {
   try {
+    const webhookSecret = process.env.CLOUDFLARE_WEBHOOK_SECRET;
+    if (!webhookSecret) {
+      console.error('CLOUDFLARE_WEBHOOK_SECRET is not configured');
+      return NextResponse.json({ error: 'Webhook secret not configured' }, { status: 500 });
+    }
+
+    const signatureHeader = req.headers.get('webhook-signature') || req.headers.get('cf-webhook-signature');
+    const authHeader = req.headers.get('authorization');
+    const token = authHeader ? authHeader.replace('Bearer ', '') : signatureHeader;
+    if (!token || token !== webhookSecret) {
+      console.warn('Unauthorized Cloudflare webhook attempt');
+      return NextResponse.json({ error: 'Unauthorized webhook' }, { status: 401 });
+    }
+
     const payload = await req.json();
     const adminSupabase = createAdminClient();
 

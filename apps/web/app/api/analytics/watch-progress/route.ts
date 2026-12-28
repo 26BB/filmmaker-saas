@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@/lib/supabase/server';
+import { createClient, createAdminClient } from '@/lib/supabase/server';
 import { z } from 'zod';
 
 const progressSchema = z.object({
@@ -21,26 +21,36 @@ export async function POST(req: NextRequest) {
 
     const { filmId, watchDurationSeconds, completed } = parsed.data;
 
-    // Record or update watch session
+    // Record or update watch session atomically
     if (user) {
-      await supabase.from('watch_sessions').insert({
-        viewer_id: user.id,
-        film_id: filmId,
-        watch_duration_seconds: watchDurationSeconds,
-        completed: completed || false,
-      });
+      const { error: upsertError } = await supabase
+        .from('watch_sessions')
+        .upsert(
+          {
+            viewer_id: user.id,
+            film_id: filmId,
+            watch_duration_seconds: watchDurationSeconds,
+            completed: completed || false,
+          },
+          { onConflict: 'viewer_id,film_id' }
+        );
+
+      if (upsertError) {
+        console.warn('Watch session upsert error:', upsertError.message);
+      }
     }
 
-    // Increment total views if session just started (e.g. at 5 seconds)
+    // Increment total views via admin client (bypassing viewer RLS on films table)
     if (watchDurationSeconds >= 5 && watchDurationSeconds <= 10) {
-      const { data: film } = await supabase
+      const adminSupabase = createAdminClient();
+      const { data: film } = await adminSupabase
         .from('films')
         .select('total_views')
         .eq('id', filmId)
         .single();
 
       if (film) {
-        await supabase
+        await adminSupabase
           .from('films')
           .update({ total_views: (film.total_views || 0) + 1 })
           .eq('id', filmId);

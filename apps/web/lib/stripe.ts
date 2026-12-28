@@ -11,6 +11,9 @@ export function calculatePlatformFee(amountCents: number): {
   platformFeeCents: number;
   filmmakerAmountCents: number;
 } {
+  if (amountCents <= 0) {
+    throw new Error('Amount must be greater than zero');
+  }
   const platformFeeCents = Math.round(amountCents * PLATFORM_FEE_PERCENT);
   const filmmakerAmountCents = amountCents - platformFeeCents;
   return { platformFeeCents, filmmakerAmountCents };

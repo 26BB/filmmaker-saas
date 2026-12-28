@@ -7,21 +7,26 @@ export async function POST(req: NextRequest) {
   const bodyText = await req.text();
   const signature = req.headers.get('x-razorpay-signature');
 
-  if (!signature && process.env.RAZORPAY_WEBHOOK_SECRET) {
+  const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
+  if (!webhookSecret) {
+    console.error('RAZORPAY_WEBHOOK_SECRET is not configured');
+    return NextResponse.json({ error: 'Webhook secret not configured' }, { status: 500 });
+  }
+
+  if (!signature) {
     return NextResponse.json({ error: 'Missing x-razorpay-signature header' }, { status: 400 });
   }
 
-  // Cryptographic signature check if webhook secret configured
-  if (process.env.RAZORPAY_WEBHOOK_SECRET && signature) {
-    const isValid = verifyRazorpayWebhookSignature({
-      rawPayload: bodyText,
-      signature,
-    });
+  // Cryptographic signature check
+  const isValid = verifyRazorpayWebhookSignature({
+    rawPayload: bodyText,
+    signature,
+    webhookSecret,
+  });
 
-    if (!isValid) {
-      console.warn('Razorpay webhook signature verification failed');
-      return NextResponse.json({ error: 'Invalid webhook signature' }, { status: 401 });
-    }
+  if (!isValid) {
+    console.warn('Razorpay webhook signature verification failed');
+    return NextResponse.json({ error: 'Invalid webhook signature' }, { status: 401 });
   }
 
   let eventData: any;
@@ -53,6 +58,22 @@ export async function POST(req: NextRequest) {
       const rentDurationHours = parseInt(notes.rentDurationHours || '48', 10);
       const amountPaise = payment?.amount || order?.amount || 0;
       const amountInr = amountPaise / 100;
+      const paymentIntentId = payment?.id || order?.id;
+
+      if (!paymentIntentId) {
+        return NextResponse.json({ error: 'Missing payment or order ID' }, { status: 400 });
+      }
+
+      // Check for existing purchase to ensure idempotency across order.paid and payment.captured
+      const { data: existingPurchase } = await adminSupabase
+        .from('purchases')
+        .select('id')
+        .eq('stripe_payment_intent_id', paymentIntentId)
+        .maybeSingle();
+
+      if (existingPurchase) {
+        return NextResponse.json({ received: true, already_processed: true });
+      }
 
       const split = calculatePlatformFeeInr(amountInr);
 
@@ -68,13 +89,14 @@ export async function POST(req: NextRequest) {
         amount_cents: amountPaise, // stored in smallest currency unit (paise)
         platform_fee_cents: split.platformFeePaise,
         filmmaker_amount_cents: split.filmmakerPayoutPaise,
-        stripe_payment_intent_id: payment?.id || order?.id || `rzp_${Date.now()}`,
+        stripe_payment_intent_id: paymentIntentId,
         expires_at: expiresAt,
         payout_status: 'paid',
       });
 
       if (insertError) {
         console.error('Failed to insert Razorpay purchase record:', insertError);
+        return NextResponse.json({ error: 'Failed to record purchase' }, { status: 500 });
       }
 
       // 2. Increment counters on film
@@ -105,6 +127,7 @@ export async function POST(req: NextRequest) {
             purchaseType,
             watchUrl,
             expiresAt,
+            currency: 'INR',
           });
         }
 
@@ -116,6 +139,7 @@ export async function POST(req: NextRequest) {
               filmTitle: film.title,
               filmmakerAmountCents: split.filmmakerPayoutPaise,
               purchaseType,
+              currency: 'INR',
             });
           }
         } catch (e) {

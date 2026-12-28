@@ -147,7 +147,7 @@ export default function NewFilmPage() {
               <div>
                 <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400 mb-2">Feature Film Master</h4>
                 <TusUploader
-                  label="Upload Master Film File (MP4, MOV, ProRes up to 50 GB)"
+                  label="Upload Master Film File (MP4, MOV, ProRes up to 2 GB)"
                   onUploadComplete={(uid) => setFormData({ ...formData, cfVideoUid: uid })}
                 />
               </div>

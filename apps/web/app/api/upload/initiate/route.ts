@@ -6,7 +6,7 @@ import { z } from 'zod';
 const uploadRequestSchema = z.object({
   filmId: z.string().uuid(),
   fileName: z.string().min(1),
-  fileSizeBytes: z.number().positive().max(50 * 1024 * 1024 * 1024), // Max 50GB
+  fileSizeBytes: z.number().positive().max(2 * 1024 * 1024 * 1024, 'File size must not exceed 2 GB'), // Max 2GB per AGENTS.md MVP rule
   isTrailer: z.boolean().optional().default(false),
 });
 
@@ -15,6 +15,10 @@ export async function POST(req: NextRequest) {
     const supabase = await createClient();
     const { data: { user }, error: authError } = await supabase.auth.getUser();
 
+    if (!user) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
+
     const body = await req.json();
     const parsed = uploadRequestSchema.safeParse(body);
     if (!parsed.success) {
@@ -22,19 +26,20 @@ export async function POST(req: NextRequest) {
     }
 
     const { filmId, fileName, isTrailer } = parsed.data;
-    const creatorId = user ? user.id : 'demo_filmmaker_id';
+    const creatorId = user.id;
 
-    // In dev / preview without Supabase connected, or when user is authenticated
-    if (user) {
-      const { data: film, error: filmError } = await supabase
-        .from('films')
-        .select('id, filmmaker_id')
-        .eq('id', filmId)
-        .single();
+    const { data: film, error: filmError } = await supabase
+      .from('films')
+      .select('id, filmmaker_id')
+      .eq('id', filmId)
+      .single();
 
-      if (!filmError && film && film.filmmaker_id !== user.id) {
-        return NextResponse.json({ error: 'Forbidden: You do not own this film' }, { status: 403 });
-      }
+    if (filmError || !film) {
+      return NextResponse.json({ error: 'Film not found' }, { status: 404 });
+    }
+
+    if (film.filmmaker_id !== user.id) {
+      return NextResponse.json({ error: 'Forbidden: You do not own this film' }, { status: 403 });
     }
 
     // Get direct TUS upload URL from Cloudflare Stream
@@ -43,16 +48,14 @@ export async function POST(req: NextRequest) {
       creatorId,
     });
 
-    if (user) {
-      const updatePayload = isTrailer
-        ? { cf_trailer_uid: videoUid }
-        : { cf_video_uid: videoUid, status: 'processing' };
+    const updatePayload = isTrailer
+      ? { cf_trailer_uid: videoUid }
+      : { cf_video_uid: videoUid, status: 'processing' };
 
-      await supabase
-        .from('films')
-        .update(updatePayload)
-        .eq('id', filmId);
-    }
+    await supabase
+      .from('films')
+      .update(updatePayload)
+      .eq('id', filmId);
 
     return NextResponse.json({ uploadUrl, videoUid });
   } catch (error: any) {

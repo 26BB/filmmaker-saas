@@ -27,19 +27,21 @@ export async function POST(req: NextRequest) {
       .eq('slug', filmSlug)
       .single();
 
-    let videoUid = film?.cf_video_uid;
-
-    if (!videoUid) {
-      // Return sample/mock video ID in local or mock mode
-      videoUid = 'sample_video_uid';
+    if (filmError || !film) {
+      return NextResponse.json({ error: 'Film not found' }, { status: 404 });
     }
 
-    const isFree = film && (film.buy_price_cents === null || film.buy_price_cents === 0) &&
+    const videoUid = film.cf_video_uid;
+    if (!videoUid) {
+      return NextResponse.json({ error: 'Video stream not ready for playback' }, { status: 422 });
+    }
+
+    const isFree = (film.buy_price_cents === null || film.buy_price_cents === 0) &&
                    (film.rent_price_cents === null || film.rent_price_cents === 0);
 
-    const isFilmmakerOwner = user && film && user.id === film.filmmaker_id;
+    const isFilmmakerOwner = user && user.id === film.filmmaker_id;
 
-    if (film && !isFree && !isFilmmakerOwner) {
+    if (!isFree && !isFilmmakerOwner) {
       if (!user) {
         return NextResponse.json({ error: 'Authentication required for paid content' }, { status: 401 });
       }
@@ -71,6 +73,7 @@ export async function POST(req: NextRequest) {
     const iframeUrl = `https://iframe.videodelivery.net/${token}`;
 
     return NextResponse.json({
+      filmId: film.id,
       signedUrl,
       iframeUrl,
       token,

@@ -73,5 +73,38 @@ describe('Revenue Split Engine — Zero Leakage Guarantee', () => {
         assert.equal(platformFeeCents, expectedFeeCents);
       });
     }
+
+    it('rejects zero or negative cents with descriptive errors', () => {
+      assert.throws(() => calculatePlatformFee(0), /Amount must be greater than zero/);
+      assert.throws(() => calculatePlatformFee(-500), /Amount must be greater than zero/);
+    });
+  });
+
+  describe('India-First Formatting Utilities', () => {
+    // Dynamic import to test formatting utilities
+    it('formats currency with INR as default and USD when specified', async () => {
+      const { formatCurrency } = await import('../lib/utils.ts');
+      const inrFormatted = formatCurrency(4900);
+      assert.ok(inrFormatted.includes('₹') && inrFormatted.includes('49'), `Expected INR symbol and amount: ${inrFormatted}`);
+
+      const usdFormatted = formatCurrency(499, 'USD');
+      assert.ok(usdFormatted.includes('$4.99'), `Expected USD format: ${usdFormatted}`);
+
+      assert.equal(formatCurrency(0), 'Free');
+      assert.equal(formatCurrency(null), 'Free');
+    });
+
+    it('formats dates in DD/MM/YYYY format per AGENTS.md rule', async () => {
+      const { formatDate } = await import('../lib/utils.ts');
+      const formatted = formatDate('2026-12-28T09:00:00Z');
+      assert.equal(formatted, '28/12/2026');
+    });
+
+    it('formats date and time in DD/MM/YYYY with IST time and padding', async () => {
+      const { formatDateTime } = await import('../lib/utils.ts');
+      const formatted = formatDateTime('2026-12-28T09:30:00Z');
+      assert.ok(formatted.startsWith('28/12/2026'), `Expected 28/12/2026 prefix: ${formatted}`);
+      assert.ok(formatted.includes('IST'), `Expected IST suffix: ${formatted}`);
+    });
   });
 });
