@@ -14,6 +14,7 @@ export async function sendPurchaseConfirmationEmail({
   purchaseType,
   watchUrl,
   expiresAt,
+  currency = 'INR',
 }: {
   to: string;
   filmTitle: string;
@@ -21,6 +22,7 @@ export async function sendPurchaseConfirmationEmail({
   purchaseType: 'buy' | 'rent';
   watchUrl: string;
   expiresAt?: string | null;
+  currency?: string;
 }) {
   if (!resend) {
     console.log(`[Resend Mock] Purchase confirmation sent to ${to} for "${filmTitle}" (${purchaseType})`);
@@ -28,7 +30,7 @@ export async function sendPurchaseConfirmationEmail({
   }
 
   const isRental = purchaseType === 'rent';
-  const price = formatCurrency(amountCents);
+  const price = formatCurrency(amountCents, currency);
 
   try {
     await resend.emails.send({
@@ -47,7 +49,7 @@ export async function sendPurchaseConfirmationEmail({
               <p style="margin: 4px 0;"><strong>Item:</strong> ${filmTitle}</p>
               <p style="margin: 4px 0;"><strong>Type:</strong> ${isRental ? '48-Hour Rental' : 'Lifetime Ownership'}</p>
               <p style="margin: 4px 0;"><strong>Amount:</strong> ${price}</p>
-              ${expiresAt ? `<p style="margin: 4px 0; color: #f59e0b;"><strong>Expires:</strong> ${new Date(expiresAt).toLocaleString()}</p>` : ''}
+              ${expiresAt ? `<p style="margin: 4px 0; color: #f59e0b;"><strong>Expires:</strong> ${new Date(expiresAt).toLocaleString('en-IN')}</p>` : ''}
             </div>
             <div style="text-align: center; margin: 32px 0;">
               <a href="${watchUrl}" style="background: #f59e0b; color: #08090e; padding: 14px 28px; font-weight: bold; text-decoration: none; border-radius: 6px; display: inline-block;">
@@ -71,18 +73,20 @@ export async function sendFilmmakerPayoutAlert({
   filmTitle,
   filmmakerAmountCents,
   purchaseType,
+  currency = 'INR',
 }: {
   to: string;
   filmTitle: string;
   filmmakerAmountCents: number;
   purchaseType: 'buy' | 'rent';
+  currency?: string;
 }) {
   if (!resend) {
-    console.log(`[Resend Mock] Payout alert to ${to}: ${formatCurrency(filmmakerAmountCents)} earned from "${filmTitle}"`);
+    console.log(`[Resend Mock] Payout alert to ${to}: ${formatCurrency(filmmakerAmountCents, currency)} earned from "${filmTitle}"`);
     return;
   }
 
-  const earned = formatCurrency(filmmakerAmountCents);
+  const earned = formatCurrency(filmmakerAmountCents, currency);
 
   try {
     await resend.emails.send({
@@ -102,7 +106,7 @@ export async function sendFilmmakerPayoutAlert({
               <div style="color: #10b981; font-size: 32px; font-weight: bold; margin-top: 4px;">+${earned}</div>
             </div>
             <p style="color: #94a3b8; font-size: 14px;">
-              The funds have been transferred directly to your connected Stripe Express balance.
+              The funds have been credited to your payout balance.
             </p>
           </div>
         </div>

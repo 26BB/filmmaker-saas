@@ -58,8 +58,39 @@ export default function FilmDetailPage() {
       });
 
       const data = await res.json();
+      if (data?.orderId && data?.keyId && typeof window !== "undefined") {
+        const loadScript = () => {
+          return new Promise<boolean>((resolve) => {
+            if ((window as any).Razorpay) return resolve(true);
+            const script = document.createElement("script");
+            script.src = "https://checkout.razorpay.com/v1/checkout.js";
+            script.onload = () => resolve(true);
+            script.onerror = () => resolve(false);
+            document.body.appendChild(script);
+          });
+        };
+
+        const loaded = await loadScript();
+        if (loaded && (window as any).Razorpay) {
+          const rzp = new (window as any).Razorpay({
+            key: data.keyId,
+            amount: data.amount,
+            currency: data.currency || "INR",
+            name: "FilmDrop",
+            description: `${film.title} (${selectedTier === "buy" ? "Lifetime Pass" : "48h Rental"})`,
+            order_id: data.orderId,
+            notes: data.notes,
+            handler: function (response: any) {
+              window.location.href = `/watch/${slug}?order_id=${response.razorpay_order_id}&payment_id=${response.razorpay_payment_id}&success=true`;
+            },
+            theme: { color: "#f59e0b" },
+          });
+          rzp.open();
+          return;
+        }
+      }
+
       if (data?.orderId) {
-        // Direct redirect to watch screen for seamless demo/staging
         window.location.href = `/watch/${slug}?order_id=${data.orderId}&provider=razorpay&success=true`;
       } else {
         window.location.href = `/watch/${slug}`;

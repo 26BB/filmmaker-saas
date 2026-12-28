@@ -13,6 +13,10 @@ export async function POST(req: NextRequest) {
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();
 
+    if (!user) {
+      return NextResponse.json({ error: 'Authentication required to checkout' }, { status: 401 });
+    }
+
     const body = await req.json();
     const parsed = checkoutSchema.safeParse(body);
     if (!parsed.success) {
@@ -39,16 +43,20 @@ export async function POST(req: NextRequest) {
       .eq('id', filmId)
       .single();
 
-    const viewerId = user ? user.id : 'demo_viewer_id';
-    const viewerEmail = user?.email || 'viewer@filmdrop.io';
+    if (filmError || !film) {
+      return NextResponse.json({ error: 'Film not found' }, { status: 404 });
+    }
 
-    const filmTitle = film?.title || 'Indie Film Premiere';
-    const filmSlug = film?.slug || 'film-slug';
+    const viewerId = user.id;
+    const viewerEmail = user.email || 'viewer@filmdrop.io';
+
+    const filmTitle = film.title || 'Indie Film Premiere';
+    const filmSlug = film.slug || 'film-slug';
     const priceCents = purchaseType === 'buy'
-      ? (film?.buy_price_cents || 999)
-      : (film?.rent_price_cents || 399);
+      ? (film.buy_price_cents || 999)
+      : (film.rent_price_cents || 399);
 
-    const filmmakerProfile = film?.profiles as unknown as {
+    const filmmakerProfile = film.profiles as unknown as {
       stripe_account_id: string | null;
       stripe_onboarded: boolean;
     } | undefined;
@@ -56,7 +64,7 @@ export async function POST(req: NextRequest) {
     const filmmakerStripeAccountId = filmmakerProfile?.stripe_account_id || 'acct_mock_filmmaker_123';
 
     const session = await createFilmCheckoutSession({
-      filmId: film?.id || filmId,
+      filmId: film.id,
       filmTitle,
       filmSlug,
       viewerId,
@@ -64,15 +72,15 @@ export async function POST(req: NextRequest) {
       purchaseType,
       priceCents,
       filmmakerStripeAccountId,
-      rentDurationHours: film?.rent_duration_hours || 48,
+      rentDurationHours: film.rent_duration_hours || 48,
     });
 
     return NextResponse.json({ url: session.url });
   } catch (error: any) {
     console.error('Stripe Checkout Error:', error);
-    // Fallback URL for testing
-    return NextResponse.json({
-      url: `/watch/${(await req.clone().json()).filmSlug || 'neon-solitude'}?mock_checkout_success=true`
-    });
+    return NextResponse.json(
+      { error: error.message || 'Stripe checkout initialization failed' },
+      { status: 500 }
+    );
   }
 }

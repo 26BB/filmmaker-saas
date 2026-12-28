@@ -80,7 +80,7 @@ export function TusUploader({
           <div>
             <p className="text-base font-semibold text-white">{label}</p>
             <p className="text-xs text-slate-400 mt-1">
-              Drag and drop master video or click to browse. Supports files up to 50 GB.
+              Drag and drop master video or click to browse. Supports files up to 2 GB.
             </p>
           </div>
           <span className="rounded-full bg-slate-800/80 px-3 py-1 text-xs text-slate-300 font-mono">

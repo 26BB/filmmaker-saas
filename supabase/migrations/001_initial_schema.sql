@@ -133,9 +133,8 @@ CREATE POLICY "filmmaker_sees_film_purchases" ON purchases
     film_id IN (SELECT id FROM films WHERE filmmaker_id = auth.uid())
   );
 
--- Purchases: Insert via service role / backend API
-CREATE POLICY "service_role_purchases_insert" ON purchases
-  FOR INSERT WITH CHECK (true);
+-- Purchases: Insert restricted to backend service role (which bypasses RLS)
+-- Omitting a public INSERT policy prevents client-side purchase forgery
 
 -- Watch Sessions: Viewers can create and manage their own sessions
 CREATE POLICY "viewer_watch_sessions" ON watch_sessions
