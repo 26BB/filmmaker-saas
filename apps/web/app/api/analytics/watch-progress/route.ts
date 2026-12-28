@@ -21,30 +21,22 @@ export async function POST(req: NextRequest) {
 
     const { filmId, watchDurationSeconds, completed } = parsed.data;
 
-    // Record or update watch session
+    // Record or update watch session atomically
     if (user) {
-      const { data: existingSession } = await supabase
+      const { error: upsertError } = await supabase
         .from('watch_sessions')
-        .select('id')
-        .eq('viewer_id', user.id)
-        .eq('film_id', filmId)
-        .maybeSingle();
-
-      if (existingSession) {
-        await supabase
-          .from('watch_sessions')
-          .update({
+        .upsert(
+          {
+            viewer_id: user.id,
+            film_id: filmId,
             watch_duration_seconds: watchDurationSeconds,
             completed: completed || false,
-          })
-          .eq('id', existingSession.id);
-      } else {
-        await supabase.from('watch_sessions').insert({
-          viewer_id: user.id,
-          film_id: filmId,
-          watch_duration_seconds: watchDurationSeconds,
-          completed: completed || false,
-        });
+          },
+          { onConflict: 'viewer_id,film_id' }
+        );
+
+      if (upsertError) {
+        console.warn('Watch session upsert error:', upsertError.message);
       }
     }
 

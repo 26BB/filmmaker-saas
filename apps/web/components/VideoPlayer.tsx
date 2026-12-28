@@ -88,6 +88,13 @@ export function VideoPlayer({
       onMouseEnter={() => setShowControls(true)}
       onMouseLeave={() => isPlaying && setShowControls(false)}
     >
+      {/* Dynamic Watermark to protect indie filmmakers */}
+      {isWatermarked && (
+        <div className="pointer-events-none absolute top-4 right-4 z-20 select-none opacity-20 text-[10px] font-mono tracking-widest text-white uppercase">
+          {watermarkText}
+        </div>
+      )}
+
       {iframeUrl ? (
         <iframe
           src={iframeUrl}
@@ -106,13 +113,6 @@ export function VideoPlayer({
             onLoadedMetadata={handleLoadedMetadata}
             playsInline
           />
-
-          {/* Dynamic Watermark to protect indie filmmakers */}
-          {isWatermarked && (
-            <div className="pointer-events-none absolute top-4 right-4 z-20 select-none opacity-20 text-[10px] font-mono tracking-widest text-white uppercase">
-              {watermarkText}
-            </div>
-          )}
 
           {/* Center Big Play Button when paused */}
           {!isPlaying && (
