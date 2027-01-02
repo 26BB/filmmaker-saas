@@ -3,6 +3,8 @@ import React, { useState, useRef } from "react";
 import { Button } from "./ui/button";
 import { ProgressBar } from "./ui/progress";
 
+const MAX_FILE_SIZE_BYTES = 2 * 1024 * 1024 * 1024; // 2 GB MVP limit per AGENTS.md
+
 interface TusUploaderProps {
   onUploadComplete?: (cloudflareUid: string, fileSize: number) => void;
   label?: string;
@@ -15,27 +17,42 @@ export function TusUploader({
   acceptedTypes = "video/*",
 }: TusUploaderProps) {
   const [file, setFile] = useState<File | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [progress, setProgress] = useState(0);
   const [uploadSpeed, setUploadSpeed] = useState<string>("");
   const [isDone, setIsDone] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const selectValidatedFile = (selectedFile: File) => {
+    if (selectedFile.size > MAX_FILE_SIZE_BYTES) {
+      setFile(null);
+      setError("File exceeds the 2 GB maximum upload limit. Please compress or export a smaller master file.");
+      return;
+    }
+    setError(null);
+    setFile(selectedFile);
+  };
+
   const handleFileDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      setFile(e.dataTransfer.files[0]);
+      selectValidatedFile(e.dataTransfer.files[0]);
     }
   };
 
   const handleSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
-      setFile(e.target.files[0]);
+      selectValidatedFile(e.target.files[0]);
     }
   };
 
   const simulateTusUpload = () => {
     if (!file) return;
+    if (file.size > MAX_FILE_SIZE_BYTES) {
+      setError("File exceeds the 2 GB maximum upload limit.");
+      return;
+    }
     setIsUploading(true);
     setProgress(0);
     setUploadSpeed("32.4 MB/s");
@@ -64,6 +81,12 @@ export function TusUploader({
         onChange={handleSelect}
         className="hidden"
       />
+
+      {error && (
+        <p className="mb-4 rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-2 text-xs font-medium text-red-300">
+          {error}
+        </p>
+      )}
 
       {!file ? (
         <div

@@ -13,7 +13,6 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json();
     const {
-      amountInr,
       filmId,
       filmTitle,
       filmSlug,
@@ -29,7 +28,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Fetch film from DB to prevent client-side price tampering
+    if (purchaseType !== 'buy' && purchaseType !== 'rent') {
+      return NextResponse.json(
+        { error: 'Invalid purchaseType. Must be "buy" or "rent".' },
+        { status: 400 }
+      );
+    }
+
+    // Fetch authoritative film pricing from DB to prevent client-side price tampering
     const { data: film, error: filmError } = await supabase
       .from('films')
       .select('id, title, slug, buy_price_cents, rent_price_cents, filmmaker_id')
@@ -40,18 +46,16 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Film not found' }, { status: 404 });
     }
 
-    // Determine authoritative price in INR from database (convert paise/cents to INR)
     const dbPriceCents = purchaseType === 'rent' ? film.rent_price_cents : film.buy_price_cents;
-    const finalAmountInr = (dbPriceCents && dbPriceCents > 0)
-      ? dbPriceCents / 100
-      : (amountInr ? Number(amountInr) : (purchaseType === 'rent' ? 99 : 299));
-
-    if (finalAmountInr <= 0) {
+    if (typeof dbPriceCents !== 'number' || !Number.isFinite(dbPriceCents) || dbPriceCents <= 0) {
       return NextResponse.json(
-        { error: 'Valid amount in INR is required' },
+        { error: `This film is not currently configured for "${purchaseType}" purchases.` },
         { status: 400 }
       );
     }
+
+    // shortcut: buy_price_cents / rent_price_cents are currently shared across currencies; add dedicated INR paise columns when supporting dual USD/INR pricing per film
+    const finalAmountInr = dbPriceCents / 100;
 
     const order = await createRazorpayOrder({
       amountInr: finalAmountInr,

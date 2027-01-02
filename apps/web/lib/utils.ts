@@ -46,7 +46,13 @@ export function formatDateTime(date: string | Date | null | undefined): string {
   if (!date) return '';
   const d = new Date(date);
   if (isNaN(d.getTime())) return '';
-  const dateStr = formatDate(d);
+  // Format both date and time in Asia/Kolkata so UTC servers don't display dates a day early
+  const dateStr = new Intl.DateTimeFormat('en-GB', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    timeZone: 'Asia/Kolkata',
+  }).format(d);
   const timeStr = new Intl.DateTimeFormat('en-IN', {
     hour: '2-digit',
     minute: '2-digit',
