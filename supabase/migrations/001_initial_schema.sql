@@ -96,7 +96,6 @@ CREATE INDEX idx_films_status ON films(status);
 CREATE INDEX idx_films_slug ON films(slug);
 CREATE INDEX idx_purchases_viewer_film ON purchases(viewer_id, film_id);
 CREATE INDEX idx_purchases_stripe_pi ON purchases(stripe_payment_intent_id);
-CREATE UNIQUE INDEX idx_watch_sessions_viewer_film ON watch_sessions(viewer_id, film_id);
 
 -- -----------------------------------------------------------------------------
 -- Row Level Security (RLS)

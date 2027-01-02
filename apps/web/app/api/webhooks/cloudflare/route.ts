@@ -1,5 +1,39 @@
+import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
+
+const MAX_WEBHOOK_AGE_SECONDS = 300; // 5-minute replay tolerance
+
+function verifyCloudflareSignature(rawBody: string, signatureHeader: string, secret: string): boolean {
+  const parts = signatureHeader.split(',').reduce<Record<string, string>>((acc, part) => {
+    const [key, value] = part.split('=');
+    if (key && value) {
+      acc[key.trim()] = value.trim();
+    }
+    return acc;
+  }, {});
+
+  const timestamp = parts.time;
+  const sig1 = parts.sig1;
+  if (!timestamp || !sig1) return false;
+
+  const timestampNum = Number(timestamp);
+  if (!Number.isFinite(timestampNum)) return false;
+
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  if (Math.abs(nowSeconds - timestampNum) > MAX_WEBHOOK_AGE_SECONDS) return false;
+
+  const expectedHex = crypto
+    .createHmac('sha256', secret)
+    .update(`${timestamp}.${rawBody}`)
+    .digest('hex');
+
+  const sigBuf = Buffer.from(sig1, 'hex');
+  const expectedBuf = Buffer.from(expectedHex, 'hex');
+  if (sigBuf.length !== expectedBuf.length) return false;
+
+  return crypto.timingSafeEqual(sigBuf, expectedBuf);
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -9,15 +43,20 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Webhook secret not configured' }, { status: 500 });
     }
 
+    const rawBody = await req.text();
     const signatureHeader = req.headers.get('webhook-signature') || req.headers.get('cf-webhook-signature');
-    const authHeader = req.headers.get('authorization');
-    const token = authHeader ? authHeader.replace('Bearer ', '') : signatureHeader;
-    if (!token || token !== webhookSecret) {
+    if (!signatureHeader || !verifyCloudflareSignature(rawBody, signatureHeader, webhookSecret)) {
       console.warn('Unauthorized Cloudflare webhook attempt');
       return NextResponse.json({ error: 'Unauthorized webhook' }, { status: 401 });
     }
 
-    const payload = await req.json();
+    let payload: any;
+    try {
+      payload = JSON.parse(rawBody);
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+    }
+
     const adminSupabase = createAdminClient();
 
     const videoUid = payload.uid;
